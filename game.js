@@ -1,5 +1,7 @@
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
+const difficultyControls = document.getElementById("difficulty-controls");
+const difficultySelect = document.getElementById("difficulty");
 
 // Load spaceship image
 const spaceshipImg = new Image();
@@ -59,21 +61,17 @@ const TUNNEL_WIDTH = 180;     // Wider tunnel for more gap between spiral lines
 const SPIRAL_GROWTH = 28.65;     // Adjusted for more equal visual spacing (180/2π ≈ 28.65)
 const FLAP_STRENGTH = 4.5;    // Reduced flap strength for control
 const GRAVITY = 0.2;         // Reduced gravity
-const BASE_SCROLL_SPEED = 0.012;   // Base scroll speed (reduced for slower ball)
-const MAX_SCROLL_SPEED = 0.045;    // Maximum scroll speed after difficulty increase
 const START_RADIUS = 150;     // Rendering start offset
 
-// --- State ---
-let gameState = {
-  distance: 0,        // Total angle traveled (theta)
-  height: TUNNEL_WIDTH / 2, // Player position inside tunnel (0 to TUNNEL_WIDTH)
-  velocity: 0,        // Vertical speed (radial speed relative to tunnel)
-  obstacles: [],      // Array of obstacles
-  score: 0,
-  gameOver: false,
-  gameStarted: false, // New flag
-  highScore: localStorage.getItem('spiralFlappyHighScore') || 0
+const DIFFICULTIES = {
+  easy: { baseSpeed: 0.009, maxSpeed: 0.032, speedStep: 0.003, gapOffset: 25 },
+  classic: { baseSpeed: 0.012, maxSpeed: 0.045, speedStep: 0.005, gapOffset: 0 },
+  hard: { baseSpeed: 0.016, maxSpeed: 0.050, speedStep: 0.005, gapOffset: -15 },
+  expert: { baseSpeed: 0.020, maxSpeed: 0.055, speedStep: 0.006, gapOffset: -30 }
 };
+
+// --- State ---
+let gameState;
 
 // --- Input ---
 function flap() {
@@ -83,6 +81,7 @@ function flap() {
   }
   if (!gameState.gameStarted) {
     gameState.gameStarted = true;
+    difficultySelect.disabled = true;
     gameState.velocity = FLAP_STRENGTH; // Initial hop
     return;
   }
@@ -90,17 +89,29 @@ function flap() {
 }
 
 window.addEventListener("keydown", e => {
-  if (e.code === "Space") flap();
+  if (e.code === "Space" && !difficultyControls.contains(e.target)) {
+    e.preventDefault();
+    flap();
+  }
 });
-window.addEventListener("mousedown", flap);
+window.addEventListener("mousedown", e => {
+  if (!difficultyControls.contains(e.target)) flap();
+});
 window.addEventListener("touchstart", (e) => {
+  if (difficultyControls.contains(e.target)) return;
   e.preventDefault(); // Prevent scrolling
   flap();
 }, { passive: false });
 
+difficultySelect.addEventListener("change", resetGame);
 
 // --- Game Logic ---
 function resetGame() {
+  const mode = difficultySelect.value;
+  const highScoreKey = mode === "classic"
+    ? "spiralFlappyHighScore"
+    : `spiralFlappyHighScore-${mode}`;
+
   gameState = {
     distance: 0,
     height: TUNNEL_WIDTH / 2,
@@ -109,8 +120,11 @@ function resetGame() {
     score: 0,
     gameOver: false,
     gameStarted: false,
-    highScore: gameState.highScore
+    difficulty: DIFFICULTIES[mode],
+    highScoreKey,
+    highScore: Number(localStorage.getItem(highScoreKey)) || 0
   };
+  difficultySelect.disabled = false;
   // Generate initial obstacles - start close to player for immediate visibility
   for (let i = 0; i < 5; i++) {
     addObstacle(Math.PI / 2 + i * Math.PI / 2.5); // Start obstacles very close
@@ -143,7 +157,8 @@ function addObstacle(angle) {
     gapSize = Math.max(gapSize, 50); // Minimum gap of 50px
   }
 
-  // Simple gate obstacle
+  // Keep room for both gate segments and enough clearance for the ship.
+  gapSize = Math.max(35, Math.min(TUNNEL_WIDTH - 10, gapSize + gameState.difficulty.gapOffset));
   gameState.obstacles.push({
     angle: angle,
     gapSize: gapSize,
@@ -201,15 +216,9 @@ function update() {
     return;
   }
 
-  // Dynamic scroll speed - increases every 15 points after score 15
-  let currentScrollSpeed = BASE_SCROLL_SPEED;
-  if (gameState.score >= 15) {
-    // Increase speed every 15 points
-    const speedLevels = Math.floor(gameState.score / 15);
-    const speedIncrease = speedLevels * 0.005; // Increase by 0.005 per level
-    currentScrollSpeed = BASE_SCROLL_SPEED + speedIncrease;
-    currentScrollSpeed = Math.min(currentScrollSpeed, MAX_SCROLL_SPEED); // Cap at max speed
-  }
+  const { baseSpeed, maxSpeed, speedStep } = gameState.difficulty;
+  const speedLevels = Math.floor(gameState.score / 15);
+  const currentScrollSpeed = Math.min(baseSpeed + speedLevels * speedStep, maxSpeed);
 
   // Physics
   gameState.velocity -= GRAVITY;
@@ -257,9 +266,8 @@ function update() {
         gameState.score++;
         if (gameState.score > gameState.highScore) {
           gameState.highScore = gameState.score;
-          localStorage.setItem('spiralFlappyHighScore', gameState.highScore);
+          localStorage.setItem(gameState.highScoreKey, gameState.highScore);
         }
-        document.getElementById('hud').innerText = gameState.score;
       }
     }
   });
@@ -267,6 +275,7 @@ function update() {
 
 function gameOver() {
   gameState.gameOver = true;
+  difficultySelect.disabled = false;
   // Simple shake effect or just log for now
   console.log("Dead");
 }

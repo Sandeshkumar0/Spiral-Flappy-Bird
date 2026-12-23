@@ -3,6 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Radial Flappy</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -11,6 +12,15 @@
 
 
   <canvas id="game"></canvas>
+  <div id="difficulty-controls">
+    <label for="difficulty">Difficulty</label>
+    <select id="difficulty">
+      <option value="easy">Easy</option>
+      <option value="classic" selected>Classic</option>
+      <option value="hard">Hard</option>
+      <option value="expert">Expert</option>
+    </select>
+  </div>
 
   <script src="game.js"></script>
 </body>
